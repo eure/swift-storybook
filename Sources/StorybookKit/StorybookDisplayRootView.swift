@@ -8,6 +8,7 @@ import AppKit
 public struct StorybookDisplayRootView: View {
 
   private let book: BookContainer
+  @State private var returnToCatalog: (@MainActor () -> Void)?
 
   /// Creates a Storybook that opens its catalog, subject to the user's
   /// auto-open-last-page setting.
@@ -52,6 +53,12 @@ public struct StorybookDisplayRootView: View {
       initialPresentation = .catalog
     case .page(let selector):
       initialPresentation = Self.resolve(selector, in: bookStore)
+    case .fullScreenPage(let selector):
+      initialPresentation = Self.resolve(
+        selector,
+        in: bookStore,
+        fullScreen: true
+      )
     case .invalid(let diagnostic):
       initialPresentation = .failure(.invalid(diagnostic))
     }
@@ -65,20 +72,25 @@ public struct StorybookDisplayRootView: View {
   public var body: some View {
 
     _ViewControllerHost {
-      let controller = _ViewController(content: book)
+      let controller = _ViewController(
+        content: book.environment(\.storybookReturnAction, $returnToCatalog)
+      )
       return controller
     }
     .ignoresSafeArea()
+    .focusedSceneValue(\.storybookReturnToCatalog, returnToCatalog)
 
   }
 
   @MainActor
   private static func resolve(
     _ selector: BookPageSelector,
-    in store: BookStore
+    in store: BookStore,
+    fullScreen: Bool = false
   ) -> BookInitialPresentation {
     do {
-      return .page(try store.resolve(selector))
+      let page = try store.resolve(selector)
+      return fullScreen ? .fullScreenPage(page) : .page(page)
     } catch let error as BookPageResolutionError {
       return .failure(.resolution(error))
     } catch {
@@ -111,6 +123,7 @@ private enum BookInitialPresentation {
   case automaticCatalog
   case catalog
   case page(BookPage)
+  case fullScreenPage(BookPage)
   case failure(StorybookLaunchFailure)
 }
 
@@ -213,6 +226,21 @@ private struct BookContainer: View {
         initialPage: page,
         shouldAutoOpenLastPage: false
       )
+    case .fullScreenPage(let page):
+      #if os(macOS)
+      BookSidebarCatalogView(
+        store: store,
+        initialPage: page,
+        shouldAutoOpenLastPage: false
+      )
+      #else
+      BookCatalogView(
+        store: store,
+        initialPage: nil,
+        shouldAutoOpenLastPage: false,
+        initialFullScreenPage: page
+      )
+      #endif
     case .failure(let failure):
       StorybookLaunchFailureView(failure: failure)
     }
@@ -257,20 +285,31 @@ private struct BookCatalogView: View {
   @State private var result: [Book.Node] = []
   @State private var currentTask: Task<Void, Error>?
   @State private var showSettings: Bool = false
+  @State private var fullScreenPage: BookPage?
   @State private var path: NavigationPath
 
   @Environment(\.storybook_targetViewController) private var targetViewController
+  @Environment(\.storybookReturnAction) private var returnAction
 
   @State private var appearanceContext = AppearanceContext()
+
+  private var openFullScreenPageAction: @MainActor (BookPage) -> Void {
+    { page in
+      targetViewController?.view.window?.endEditing(true)
+      fullScreenPage = page
+    }
+  }
 
   @MainActor
   init(
     store: BookStore,
     initialPage: BookPage?,
-    shouldAutoOpenLastPage: Bool
+    shouldAutoOpenLastPage: Bool,
+    initialFullScreenPage: BookPage? = nil
   ) {
     self.store = store
     self.shouldAutoOpenLastPage = shouldAutoOpenLastPage
+    self._fullScreenPage = .init(initialValue: initialFullScreenPage)
 
     var initialPath = NavigationPath()
     if let initialPage {
@@ -344,6 +383,29 @@ private struct BookCatalogView: View {
           #if os(macOS)
           .frame(minWidth: 400, minHeight: 220)
           #endif
+      }
+    }
+    .environment(\.storybook_openFullScreenPage, openFullScreenPageAction)
+    .fullScreenCover(item: $fullScreenPage) { page in
+      _ViewControllerHost {
+        _FullScreenPageViewController(
+          content:
+            BookPageDestination(page: page, presentation: .fullScreen)
+              .environment(\.bookContext, store)
+              .environment(\.appearanceContext, appearanceContext),
+          onReturnToCatalog: {
+            fullScreenPage = nil
+          }
+        )
+      }
+      .ignoresSafeArea()
+    }
+    .onChange(of: fullScreenPage != nil, initial: true) { _, hasFullscreenPage in
+      guard StorybookCatalogCommand.usesMenuBar else { return }
+      if hasFullscreenPage {
+        returnAction.wrappedValue = { [page = $fullScreenPage] in page.wrappedValue = nil }
+      } else {
+        returnAction.wrappedValue = nil
       }
     }
     .environment(\.bookContext, store)
@@ -465,7 +527,7 @@ private struct SearchResultNodeView: View {
 }
 
 #if canImport(UIKit)
-final class _ViewController<Content: View>: UIViewController {
+class _ViewController<Content: View>: UIViewController {
 
   private let content: Content
 
@@ -482,9 +544,7 @@ final class _ViewController<Content: View>: UIViewController {
     super.viewDidLoad()
 
     let hosting = UIHostingController(
-      rootView:
-        content
-        .environment(\.storybook_targetViewController, self)
+      rootView: content._storybookTargetViewController(StorybookControllerReference(self))
     )
 
     addChild(hosting)
@@ -502,6 +562,57 @@ final class _ViewController<Content: View>: UIViewController {
 
   }
 
+}
+
+private final class _FullScreenPageViewController<Content: View>: _ViewController<Content> {
+
+  private let onReturnToCatalog: @MainActor () -> Void
+
+  init(
+    content: Content,
+    onReturnToCatalog: @escaping @MainActor () -> Void
+  ) {
+    self.onReturnToCatalog = onReturnToCatalog
+    super.init(content: content)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+
+    #if !targetEnvironment(macCatalyst)
+    guard StorybookCatalogCommand.usesMenuBar == false else { return }
+    let overlay = FullscreenControlOverlayViewController(onReturnToCatalog: onReturnToCatalog)
+    addChild(overlay)
+    overlay.view.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(overlay.view)
+    NSLayoutConstraint.activate([
+      overlay.view.topAnchor.constraint(equalTo: view.topAnchor),
+      overlay.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      overlay.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      overlay.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+    ])
+    overlay.didMove(toParent: self)
+    #endif
+  }
+
+  override var keyCommands: [UIKeyCommand]? {
+    guard StorybookCatalogCommand.usesMenuBar else { return super.keyCommands }
+    let command = UIKeyCommand(
+      input: String(StorybookCatalogCommand.key.character),
+      modifierFlags: [.command, .alternate, .shift],
+      action: #selector(returnToCatalog(_:))
+    )
+    command.discoverabilityTitle = StorybookCatalogCommand.title
+    return (super.keyCommands ?? []) + [command]
+  }
+
+  @objc private func returnToCatalog(_ sender: UIKeyCommand) {
+    onReturnToCatalog()
+  }
 }
 
 @available(iOS 26, *)

@@ -21,12 +21,15 @@ Use these arguments:
 --storybook
 --storybook <name>
 --storybook --storybook-name=<name>
+--storybook <name> --storybook-fullscreen
 --storybook <name> --storybook-file <fileID>
 --storybook <name> --storybook-file <fileID> --storybook-line <line>
+--storybook <name> --storybook-fullscreen --storybook-file <fileID> --storybook-line <line>
 ```
 
 - Use `--storybook` alone only when the catalog is the requested result.
 - Pass the page name as the positional value immediately after `--storybook`.
+- Add `--storybook-fullscreen` after the page name to verify an iPhone, iPad, or Mac Catalyst preview without Storybook's navigation presentation. On native macOS, the argument selects the preview in the sidebar detail view.
 - For an empty or hyphen-led name, pass one exact argument in the form
   `--storybook-name=<name>` after `--storybook`.
 - Treat `<fileID>` as the compiler source identifier, commonly `Module/Path/File.swift`.
@@ -50,10 +53,66 @@ Selection is exact. Do not guess, fuzzy-match, or choose the first duplicate. St
 
 Use the host's own scheme, bundle identifier, and supported simulator. Do not assume a particular repository, Xcode integration, command wrapper, or device-control tool.
 
+## Navigation, toolbar, and fullscreen checks
+
+Viewport exports call `makeViewPortPreview()` and render a preview factory
+directly, without running `BookPageDestination` or UIKit's `fullScreenCover`.
+They cannot verify a preview-owned `NavigationStack`, navigation toolbars,
+fullscreen presentation, Storybook chrome suppression, or controller/modal
+presentation. For those behaviors, launch the qualified page with
+`--storybook-fullscreen` in a live Simulator, inspect the hierarchy, and
+exercise the relevant interaction. Use viewport exports only for isolated
+content and layout checks.
+
+For fullscreen return-flow checks on iPhone, use the floating control
+identified by `storybook.fullscreen.menu`. Open a catalog row's context menu and select
+**Open Fullscreen** so the test can verify that search and list navigation state
+survive returning. Search for `e`, scroll the results, then open **Open
+Fullscreen** while the catalog search field is active. Verify the query and
+scroll position remain, catalog editing ends, and Preview-owned input can still
+autofocus. The control is hosted alongside the Preview in the same fullscreen
+view controller. On iOS 26 and later, check its glass appearance. Drag it from
+its lower-trailing starting position, release with velocity toward each
+horizontal edge, and catch it while the `FloatingViewAnimator` spring is in
+flight. Touch and scroll just outside the visible circle, including its
+transparent corners, to verify pass-through to the Preview. The control avoids
+a docked keyboard but does not move around a floating or undocked keyboard.
+
+Tap the control and verify the SwiftUI menu opens; dragging must not open it.
+Dismiss outside and verify the same Preview and its state are preserved. A
+Preview-owned presentation may cover the control. Dismiss that presentation,
+then choose **Return to Catalog** and verify the catalog returns. Also focus a Preview text
+field and test native editing/Undo; the floating control must not take
+first-responder status or interrupt input.
+Viewport exports cannot cover these interactions.
+
+On iPad and Mac Catalyst, verify there is no floating control. The host's
+SwiftUI scene must install `.commands { StorybookCatalogCommands() }`, as the
+demo does. With a fullscreen preview open, verify **View > Return to Catalog**
+where the menu bar is available. Reopen the preview and test **⌘⌥⇧R**
+independently; it should return to the same catalog. On native macOS these
+actions clear the sidebar detail selection.
+
+For the iPad shortcut in Xcode 27's Device Hub, select the test simulator and
+enable **Device > Keyboard > Simulate Hardware Keyboard** and **Keyboard
+Capture**. With the simulator focused and showing **Capturing Keyboard**,
+press **⌘⌥⇧R**. If a long-running session ignores the chord, relaunch the app
+into the same fullscreen preview, recheck keyboard capture, and retry. Report
+the menu and shortcut results separately; a working menu is not evidence that
+the keyboard event reached the app.
+
+For safe-area checks, launch `Fullscreen Safe Area Plain`
+(`SwiftUIDemoApp/Component.swift:203`) and verify its indigo background reaches
+the display edges while both labels remain inside the safe area. Then launch
+`Fullscreen Safe Area Navigation Stack` (`SwiftUIDemoApp/Component.swift:207`),
+check the teal root, push detail, and verify the pink detail background,
+safe-area labels, back navigation, and toolbars.
+
 ## Capture evidence
 
-Prefer a viewport artifact when the host supports it: it excludes Storybook
-chrome, fits a root `ScrollView` to full height, and exports a
+For isolated content and layout checks, prefer a viewport artifact when the host
+supports it: it excludes Storybook chrome, fits a root `ScrollView` to full
+height, and exports a
 `UIViewController` as its whole presented window (`renderMode:
 presentedViewController`). Launch a fully qualified page with:
 
