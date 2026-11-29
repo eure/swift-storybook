@@ -70,11 +70,13 @@ identified by `storybook.fullscreen.menu`. Open a catalog row's context menu and
 survive returning. Search for `e`, scroll the results, then open **Open
 Fullscreen** while the catalog search field is active. Verify the query and
 scroll position remain, catalog editing ends, and Preview-owned input can still
-autofocus. Drag the control from its lower-trailing starting position, release
-with velocity toward each horizontal edge, and catch it while its spring is in
-flight. Touch and scroll outside the control to verify pass-through behavior.
-The control avoids a docked keyboard but does not move around a floating or
-undocked keyboard.
+autofocus. The control is hosted alongside the Preview in the same fullscreen
+view controller. On iOS 26 and later, check its glass appearance. Drag it from
+its lower-trailing starting position, release with velocity toward each
+horizontal edge, and catch it while the `FloatingViewAnimator` spring is in
+flight. Touch and scroll just outside the visible circle, including its
+transparent corners, to verify pass-through to the Preview. The control avoids
+a docked keyboard but does not move around a floating or undocked keyboard.
 
 Tap the control and verify the SwiftUI menu opens; dragging must not open it.
 Dismiss outside and verify the same Preview and its state are preserved. A
@@ -84,18 +86,27 @@ field and test native editing/Undo; the floating control must not take
 first-responder status or interrupt input.
 Viewport exports cannot cover these interactions.
 
-On iPad and Mac, verify there is no floating control. The host scene must
-install `StorybookCatalogCommands()`, as the demo does. Verify **View > Return
-to Catalog** and **⌘⌥⇧R** return to the same catalog; on native macOS they clear
-the sidebar detail selection. On iPadOS without a menu bar, test the hardware
-keyboard shortcut.
+On iPad and Mac Catalyst, verify there is no floating control. The host's
+SwiftUI scene must install `.commands { StorybookCatalogCommands() }`, as the
+demo does. With a fullscreen preview open, verify **View > Return to Catalog**
+where the menu bar is available. Reopen the preview and test **⌘⌥⇧R**
+independently; it should return to the same catalog. On native macOS these
+actions clear the sidebar detail selection.
 
-For safe-area checks, launch `Fullscreen Safe Area Plain` and verify its indigo
-background reaches the display edges while both labels remain inside the safe
-area. Then launch `Fullscreen Safe Area Navigation Stack`, check the teal root,
-push detail, and verify the pink detail background, safe-area labels, back
-navigation, and toolbars. These fixtures are appended after the existing
-line-58 and line-80 selectors.
+For the iPad shortcut in Xcode 27's Device Hub, select the test simulator and
+enable **Device > Keyboard > Simulate Hardware Keyboard** and **Keyboard
+Capture**. With the simulator focused and showing **Capturing Keyboard**,
+press **⌘⌥⇧R**. If a long-running session ignores the chord, relaunch the app
+into the same fullscreen preview, recheck keyboard capture, and retry. Report
+the menu and shortcut results separately; a working menu is not evidence that
+the keyboard event reached the app.
+
+For safe-area checks, launch `Fullscreen Safe Area Plain`
+(`SwiftUIDemoApp/Component.swift:203`) and verify its indigo background reaches
+the display edges while both labels remain inside the safe area. Then launch
+`Fullscreen Safe Area Navigation Stack` (`SwiftUIDemoApp/Component.swift:207`),
+check the teal root, push detail, and verify the pink detail background,
+safe-area labels, back navigation, and toolbars.
 
 ## Capture evidence
 

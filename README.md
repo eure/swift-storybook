@@ -257,9 +257,9 @@ The standard arguments are:
 
 Add `--storybook-fullscreen` after a page name to open that page without Storybook's navigation presentation. On iPhone, iPad, and Mac Catalyst, this uses a full-screen cover and displays the preview without Storybook's `NavigationStack`, title, appearance toolbar, or outer scrolling container; a preview-owned `NavigationStack` then supplies its own navigation and toolbar. Existing page requests continue to use push navigation. On native macOS, the request selects the page in the existing sidebar detail view rather than opening a separate cover.
 
-On iPhone, the fullscreen preview has a draggable circular control near the lower trailing edge. Drag it to move and release to snap to a horizontal edge. Tap it to open a SwiftUI menu with **Return to Catalog**; dismissing the menu without choosing the action preserves the preview. The control is an overlay inside the fullscreen view controller, not a separate window, and touches outside it reach the preview. A sheet or controller presented by the preview can cover the control; close that presentation first to return. The control avoids a docked keyboard but does not move for a floating or undocked keyboard.
+On iPhone, the fullscreen preview has a draggable circular control near the lower trailing edge, with a glass effect on iOS 26 and later. Drag it to move, release to spring toward a horizontal edge based on release velocity, or catch it mid-spring to drag again. Tap it to open a SwiftUI `Menu` with **Return to Catalog**; dismissing the menu without choosing the action preserves the preview. The control is hosted alongside the preview inside the same fullscreen view controller, and touches outside the visible circle reach the preview. A sheet or controller presented by the preview can cover the control; close that presentation first to return. The control avoids a docked keyboard but does not move for a floating or undocked keyboard.
 
-On iPad and Mac there is no floating control. Add `.commands { StorybookCatalogCommands() }` to your host's SwiftUI scene to expose **View > Return to Catalog** and the shortcut **⌘⌥⇧R**, as the demo does. On iPadOS versions without a menu bar, use the hardware keyboard shortcut. On native macOS, the command clears the current detail selection.
+On iPad, Mac Catalyst, and native macOS, there is no floating control. Add `.commands { StorybookCatalogCommands() }` to your host's SwiftUI scene to expose **View > Return to Catalog** and the shortcut **⌘⌥⇧R**, as the demo does. On iPadOS versions without a menu bar, use the hardware keyboard shortcut. On native macOS, the command clears the current detail selection.
 
 From the catalog on iPhone, iPad, or Mac Catalyst, open a page row's context menu and choose **Open Fullscreen**. The catalog, search text, and navigation state remain underneath the cover. Opening from the catalog ends active catalog text editing without clearing the query or resetting the scroll position.
 
@@ -277,7 +277,7 @@ SwiftUIDemoApp/Component.swift
 
 The expected page identifier is `storybook.page|27:Navigation Stack Fullscreen|30:SwiftUIDemoApp/Component.swift|58`.
 
-The `#Preview("Fullscreen Shake Interaction")` fixture at `SwiftUIDemoApp/Component.swift:80` has a text input and Preview-owned sheet for checking input ownership, child presentations, and the floating control. Its expected page marker is `storybook.page|28:Fullscreen Shake Interaction|30:SwiftUIDemoApp/Component.swift|80`.
+The [input and sheet fixture](Development/SwiftUIDemoApp/Component.swift#L80) lets you check preview-owned text input, child presentations, and the floating control.
 
 Two colored fixtures isolate safe-area rendering. `Fullscreen Safe Area Plain` checks edge-to-edge indigo behind content positioned inside the safe area. `Fullscreen Safe Area Navigation Stack` uses teal on the root and pink on a pushed detail, with safe-area markers and toolbar actions on both. Their selectors and page markers are:
 
