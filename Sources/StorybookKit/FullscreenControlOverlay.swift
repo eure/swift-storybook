@@ -1,80 +1,15 @@
-#if canImport(UIKit)
+#if canImport(UIKit) && !targetEnvironment(macCatalyst)
+import SwiftUI
 import UIKit
 
-#if targetEnvironment(macCatalyst)
 @MainActor
-final class FullscreenControlSession {
-
-  func activate(window: UIWindow?, onMenuTap: @escaping @MainActor (UIView) -> Void) {}
-
-  func deactivate() {}
-}
-#else
-@MainActor
-final class FullscreenControlSession {
-
-  private var overlayWindow: UIWindow?
-
-  func activate(
-    window hostWindow: UIWindow?,
-    onMenuTap: @escaping @MainActor (UIView) -> Void
-  ) {
-    guard let hostWindow, let windowScene = hostWindow.windowScene else { return }
-
-    if overlayWindow?.windowScene === windowScene {
-      return
-    }
-
-    deactivate()
-
-    let overlay = FullscreenControlOverlayWindow(windowScene: windowScene)
-    overlay.windowLevel = .init(rawValue: UIWindow.Level.alert.rawValue + 1)
-    overlay.backgroundColor = .clear
-    overlay.isOpaque = false
-    overlay.rootViewController = FullscreenControlOverlayViewController(
-      hostWindow: hostWindow,
-      onMenuTap: onMenuTap
-    )
-    overlayWindow = overlay
-    overlay.isHidden = false
-  }
-
-  func deactivate() {
-    overlayWindow?.isHidden = true
-    overlayWindow?.rootViewController = nil
-    overlayWindow = nil
-  }
-}
-
-@MainActor
-final class FullscreenControlOverlayWindow: UIWindow {
-
-  override var canBecomeKey: Bool { false }
-
-  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    guard let hitView = super.hitTest(point, with: event),
-      hitView !== self,
-      hitView !== rootViewController?.viewIfLoaded
-    else {
-      return nil
-    }
-
-    return hitView
-  }
-}
-
-@MainActor
-private final class FullscreenControlOverlayViewController: UIViewController {
+final class FullscreenControlOverlayViewController: UIViewController {
 
   private static let diameter: CGFloat = 56
   private static let margin: CGFloat = 12
 
-  private weak var hostWindow: UIWindow?
-  private let onMenuTap: @MainActor (UIView) -> Void
-  private let control = UIVisualEffectView(
-    effect: UIBlurEffect(style: .systemThinMaterial)
-  )
-  private let button = UIButton(type: .system)
+  private let onReturnToCatalog: @MainActor () -> Void
+  private let control = UIView()
   private lazy var animator = FloatingViewAnimator(view: control)
   private var dragOffset = CGPoint.zero
   private var isDragging = false
@@ -88,12 +23,8 @@ private final class FullscreenControlOverlayViewController: UIViewController {
   )
   private var lastKeyboardTop: CGFloat?
 
-  init(
-    hostWindow: UIWindow,
-    onMenuTap: @escaping @MainActor (UIView) -> Void
-  ) {
-    self.hostWindow = hostWindow
-    self.onMenuTap = onMenuTap
+  init(onReturnToCatalog: @escaping @MainActor () -> Void) {
+    self.onReturnToCatalog = onReturnToCatalog
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -104,41 +35,33 @@ private final class FullscreenControlOverlayViewController: UIViewController {
 
   override func loadView() {
     let container = FullscreenControlPassthroughView()
-    container.backgroundColor = .clear
-    container.isOpaque = false
     view = container
 
     control.bounds.size = CGSize(width: Self.diameter, height: Self.diameter)
-    control.layer.cornerRadius = Self.diameter / 2
-    control.clipsToBounds = true
-    control.isAccessibilityElement = false
     container.addSubview(control)
     container.controlView = control
 
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.setImage(
-      UIImage(
-        systemName: "ellipsis",
-        withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
-      ),
-      for: .normal
+    let hosting = UIHostingController(
+      rootView: FullscreenControlMenu(diameter: Self.diameter, onReturnToCatalog: onReturnToCatalog)
     )
-    button.tintColor = .label
-    button.accessibilityLabel = "Fullscreen actions"
-    button.accessibilityHint = "Drag to move or tap to open fullscreen actions."
-    button.accessibilityIdentifier = "storybook.fullscreen.menu"
-    button.addTarget(self, action: #selector(menuButtonTapped), for: .touchUpInside)
-    control.contentView.addSubview(button)
+    hosting.safeAreaRegions = []
+    let hostedView = hosting.view!
+    hostedView.backgroundColor = .clear
+    hostedView.translatesAutoresizingMaskIntoConstraints = false
+    addChild(hosting)
+    control.addSubview(hostedView)
 
     NSLayoutConstraint.activate([
-      button.leadingAnchor.constraint(equalTo: control.contentView.leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: control.contentView.trailingAnchor),
-      button.topAnchor.constraint(equalTo: control.contentView.topAnchor),
-      button.bottomAnchor.constraint(equalTo: control.contentView.bottomAnchor),
+      hostedView.leadingAnchor.constraint(equalTo: control.leadingAnchor),
+      hostedView.trailingAnchor.constraint(equalTo: control.trailingAnchor),
+      hostedView.topAnchor.constraint(equalTo: control.topAnchor),
+      hostedView.bottomAnchor.constraint(equalTo: control.bottomAnchor),
     ])
+    hosting.didMove(toParent: self)
 
     let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
     pan.maximumNumberOfTouches = 1
+    pan.cancelsTouchesInView = true
     control.addGestureRecognizer(pan)
   }
 
@@ -188,11 +111,6 @@ private final class FullscreenControlOverlayViewController: UIViewController {
     view.setNeedsLayout()
   }
 
-  @objc private func menuButtonTapped() {
-    animator.stop()
-    onMenuTap(button)
-  }
-
   @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
     switch gesture.state {
     case .began:
@@ -227,13 +145,12 @@ private final class FullscreenControlOverlayViewController: UIViewController {
   }
 
   private var resolvedSafeAreaInsets: FullscreenControlMotion.Insets {
-    let local = view.safeAreaInsets
-    let host = hostWindow?.safeAreaInsets ?? .zero
+    let insets = view.safeAreaInsets
     return .init(
-      top: max(local.top, host.top),
-      left: max(local.left, host.left),
-      bottom: max(local.bottom, host.bottom),
-      right: max(local.right, host.right)
+      top: insets.top,
+      left: insets.left,
+      bottom: insets.bottom,
+      right: insets.right
     )
   }
 
@@ -270,6 +187,27 @@ private final class FullscreenControlOverlayViewController: UIViewController {
   }
 }
 
+private struct FullscreenControlMenu: View {
+
+  let diameter: CGFloat
+  let onReturnToCatalog: @MainActor () -> Void
+
+  var body: some View {
+    Menu {
+      Button("Return to Catalog", action: onReturnToCatalog)
+    } label: {
+      Image(systemName: "ellipsis")
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(.primary)
+        .frame(width: diameter, height: diameter)
+        .background(.thinMaterial, in: Circle())
+    }
+    .accessibilityLabel("Fullscreen actions")
+    .accessibilityHint("Drag to move or tap to open fullscreen actions.")
+    .accessibilityIdentifier("storybook.fullscreen.menu")
+  }
+}
+
 @MainActor
 final class FullscreenControlPassthroughView: UIView {
 
@@ -297,5 +235,4 @@ final class FullscreenControlPassthroughView: UIView {
     return controlView.hitTest(controlPoint, with: event)
   }
 }
-#endif
 #endif

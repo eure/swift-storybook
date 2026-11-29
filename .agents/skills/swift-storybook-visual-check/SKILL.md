@@ -29,7 +29,7 @@ Use these arguments:
 
 - Use `--storybook` alone only when the catalog is the requested result.
 - Pass the page name as the positional value immediately after `--storybook`.
-- Add `--storybook-fullscreen` after the page name to verify an iOS/iPadOS preview without Storybook's navigation presentation. On Mac Catalyst, the argument falls back to ordinary push navigation; the floating control and **Open Fullscreen** catalog action are not available.
+- Add `--storybook-fullscreen` after the page name to verify an iPhone, iPad, or Mac Catalyst preview without Storybook's navigation presentation. On native macOS, the argument selects the preview in the sidebar detail view.
 - For an empty or hyphen-led name, pass one exact argument in the form
   `--storybook-name=<name>` after `--storybook`.
 - Treat `<fileID>` as the compiler source identifier, commonly `Module/Path/File.swift`.
@@ -64,9 +64,8 @@ presentation. For those behaviors, launch the qualified page with
 exercise the relevant interaction. Use viewport exports only for isolated
 content and layout checks.
 
-For fullscreen return-flow checks on iOS/iPadOS, use the floating control
-identified by `storybook.fullscreen.menu`. No custom host window or UIKit
-scene-delegate setup is required. Open a catalog row's context menu and select
+For fullscreen return-flow checks on iPhone, use the floating control
+identified by `storybook.fullscreen.menu`. Open a catalog row's context menu and select
 **Open Fullscreen** so the test can verify that search and list navigation state
 survive returning. Search for `e`, scroll the results, then open **Open
 Fullscreen** while the catalog search field is active. Verify the query and
@@ -77,13 +76,19 @@ flight. Touch and scroll outside the control to verify pass-through behavior.
 The control avoids a docked keyboard but does not move around a floating or
 undocked keyboard.
 
-Tap the control and verify the native action sheet. If UIKit shows **Cancel**,
-choose it; otherwise dismiss outside. Either dismissal must preserve the same
-Preview and its state. Choose **Return to Catalog** while a Preview-owned
-presentation is open and verify the catalog returns. Also focus a Preview text
+Tap the control and verify the SwiftUI menu opens; dragging must not open it.
+Dismiss outside and verify the same Preview and its state are preserved. A
+Preview-owned presentation may cover the control. Dismiss that presentation,
+then choose **Return to Catalog** and verify the catalog returns. Also focus a Preview text
 field and test native editing/Undo; the floating control must not take
 first-responder status or interrupt input.
 Viewport exports cannot cover these interactions.
+
+On iPad and Mac, verify there is no floating control. The host scene must
+install `StorybookCatalogCommands()`, as the demo does. Verify **View > Return
+to Catalog** and **⌘⌥⇧R** return to the same catalog; on native macOS they clear
+the sidebar detail selection. On iPadOS without a menu bar, test the hardware
+keyboard shortcut.
 
 For safe-area checks, launch `Fullscreen Safe Area Plain` and verify its indigo
 background reaches the display edges while both labels remain inside the safe

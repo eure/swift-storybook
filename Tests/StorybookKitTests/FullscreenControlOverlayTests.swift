@@ -8,23 +8,20 @@ import UIKit
 @Suite("Fullscreen control overlay hit testing")
 struct FullscreenControlOverlayTests {
 
-  @Test("Only the control is hit and the overlay window cannot become key")
-  func overlayWindowPassesThroughOutsideControl() {
-    let window = FullscreenControlOverlayWindow(
+  @Test("Only the control is hit; outside touches reach Preview content")
+  func overlayPassesThroughOutsideControl() throws {
+    let window = UIWindow(
       frame: CGRect(x: 0, y: 0, width: 200, height: 300)
     )
-    let container = FullscreenControlPassthroughView()
-    container.frame = window.bounds
-
-    let control = UIView(frame: CGRect(x: 120, y: 220, width: 56, height: 56))
-    let button = UIButton(frame: control.bounds)
-    control.addSubview(button)
-    container.addSubview(control)
-    container.controlView = control
-
     let rootViewController = UIViewController()
-    rootViewController.view = container
     window.rootViewController = rootViewController
+    let preview = UIView(frame: window.bounds)
+    rootViewController.view.addSubview(preview)
+    let overlay = FullscreenControlOverlayViewController(onReturnToCatalog: {})
+    rootViewController.addChild(overlay)
+    overlay.view.frame = window.bounds
+    rootViewController.view.addSubview(overlay.view)
+    overlay.didMove(toParent: rootViewController)
     window.isHidden = false
     window.layoutIfNeeded()
 
@@ -33,15 +30,19 @@ struct FullscreenControlOverlayTests {
       window.rootViewController = nil
     }
 
-    #expect(window.canBecomeKey == false)
-    #expect(window.hitTest(CGPoint(x: 20, y: 20), with: nil) == nil)
-    #expect(window.hitTest(CGPoint(x: 121, y: 221), with: nil) == nil)
-    #expect(window.hitTest(CGPoint(x: 148, y: 248), with: nil) === button)
+    let container = try #require(overlay.view as? FullscreenControlPassthroughView)
+    let control = try #require(container.controlView)
+    let hostingView = try #require(overlay.children.first?.view)
+    let corner = CGPoint(x: control.frame.minX + 1, y: control.frame.minY + 1)
+    #expect(window.hitTest(CGPoint(x: 20, y: 20), with: nil) === preview)
+    #expect(window.hitTest(corner, with: nil) === preview)
+    let hit = try #require(window.hitTest(control.center, with: nil))
+    #expect(hit.isDescendant(of: hostingView))
   }
 
   @Test("The animating control is hit at its presentation position")
   func overlayHitsControlDuringSnap() throws {
-    let window = FullscreenControlOverlayWindow(
+    let window = UIWindow(
       frame: CGRect(x: 0, y: 0, width: 200, height: 300)
     )
     let container = FullscreenControlPassthroughView()

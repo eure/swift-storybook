@@ -8,6 +8,7 @@ import AppKit
 public struct StorybookDisplayRootView: View {
 
   private let book: BookContainer
+  @State private var returnToCatalog: (@MainActor () -> Void)?
 
   /// Creates a Storybook that opens its catalog, subject to the user's
   /// auto-open-last-page setting.
@@ -71,10 +72,13 @@ public struct StorybookDisplayRootView: View {
   public var body: some View {
 
     _ViewControllerHost {
-      let controller = _ViewController(content: book)
+      let controller = _ViewController(
+        content: book.environment(\.storybookReturnAction, $returnToCatalog)
+      )
       return controller
     }
     .ignoresSafeArea()
+    .focusedSceneValue(\.storybookReturnToCatalog, returnToCatalog)
 
   }
 
@@ -229,12 +233,6 @@ private struct BookContainer: View {
         initialPage: page,
         shouldAutoOpenLastPage: false
       )
-      #elseif targetEnvironment(macCatalyst)
-      BookCatalogView(
-        store: store,
-        initialPage: page,
-        shouldAutoOpenLastPage: false
-      )
       #else
       BookCatalogView(
         store: store,
@@ -288,22 +286,18 @@ private struct BookCatalogView: View {
   @State private var currentTask: Task<Void, Error>?
   @State private var showSettings: Bool = false
   @State private var fullScreenPage: BookPage?
-  @State private var fullScreenControlSession = FullscreenControlSession()
   @State private var path: NavigationPath
 
   @Environment(\.storybook_targetViewController) private var targetViewController
+  @Environment(\.storybookReturnAction) private var returnAction
 
   @State private var appearanceContext = AppearanceContext()
 
-  private var openFullScreenPageAction: (@MainActor (BookPage) -> Void)? {
-#if targetEnvironment(macCatalyst)
-    nil
-#else
-    return { page in
+  private var openFullScreenPageAction: @MainActor (BookPage) -> Void {
+    { page in
       targetViewController?.view.window?.endEditing(true)
       fullScreenPage = page
     }
-#endif
   }
 
   @MainActor
@@ -392,23 +386,27 @@ private struct BookCatalogView: View {
       }
     }
     .environment(\.storybook_openFullScreenPage, openFullScreenPageAction)
-    .fullScreenCover(
-      item: $fullScreenPage,
-      onDismiss: { fullScreenControlSession.deactivate() }
-    ) { page in
+    .fullScreenCover(item: $fullScreenPage) { page in
       _ViewControllerHost {
         _FullScreenPageViewController(
           content:
             BookPageDestination(page: page, presentation: .fullScreen)
               .environment(\.bookContext, store)
               .environment(\.appearanceContext, appearanceContext),
-          controlSession: fullScreenControlSession,
           onReturnToCatalog: {
             fullScreenPage = nil
           }
         )
       }
       .ignoresSafeArea()
+    }
+    .onChange(of: fullScreenPage != nil, initial: true) { _, hasFullscreenPage in
+      guard StorybookCatalogCommand.usesMenuBar else { return }
+      if hasFullscreenPage {
+        returnAction.wrappedValue = { [page = $fullScreenPage] in page.wrappedValue = nil }
+      } else {
+        returnAction.wrappedValue = nil
+      }
     }
     .environment(\.bookContext, store)
     .environment(\.appearanceContext, appearanceContext)
@@ -569,16 +567,12 @@ class _ViewController<Content: View>: UIViewController {
 private final class _FullScreenPageViewController<Content: View>: _ViewController<Content> {
 
   private let onReturnToCatalog: @MainActor () -> Void
-  private let controlSession: FullscreenControlSession
-  private var hasReturnedToCatalog = false
 
   init(
     content: Content,
-    controlSession: FullscreenControlSession,
     onReturnToCatalog: @escaping @MainActor () -> Void
   ) {
     self.onReturnToCatalog = onReturnToCatalog
-    self.controlSession = controlSession
     super.init(content: content)
   }
 
@@ -586,67 +580,38 @@ private final class _FullScreenPageViewController<Content: View>: _ViewControlle
     fatalError("init(coder:) has not been implemented")
   }
 
-  override func viewDidAppear(_ animated: Bool) {
-    super.viewDidAppear(animated)
-    controlSession.activate(window: view.window) { [weak self] sourceView in
-      self?.presentReturnMenu(from: sourceView)
-    }
+  override func viewDidLoad() {
+    super.viewDidLoad()
+
+    #if !targetEnvironment(macCatalyst)
+    guard StorybookCatalogCommand.usesMenuBar == false else { return }
+    let overlay = FullscreenControlOverlayViewController(onReturnToCatalog: onReturnToCatalog)
+    addChild(overlay)
+    overlay.view.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(overlay.view)
+    NSLayoutConstraint.activate([
+      overlay.view.topAnchor.constraint(equalTo: view.topAnchor),
+      overlay.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      overlay.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      overlay.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+    ])
+    overlay.didMove(toParent: self)
+    #endif
   }
 
-  private func presentReturnMenu(from sourceView: UIView) {
-    guard hasReturnedToCatalog == false,
-      let window = view.window
-    else { return }
-
-    let presenter = topmostViewController(from: self, in: window)
-    guard !(presenter is UIAlertController),
-      presenter.viewIfLoaded?.window === window,
-      presenter.presentedViewController == nil,
-      presenter.isBeingDismissed == false,
-      presenter.isBeingPresented == false
-    else {
-      return
-    }
-
-    let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-    menu.addAction(
-      UIAlertAction(title: "Return to Catalog", style: .destructive) { [weak self] _ in
-        guard let self else { return }
-        self.hasReturnedToCatalog = true
-        self.controlSession.deactivate()
-        self.onReturnToCatalog()
-      }
+  override var keyCommands: [UIKeyCommand]? {
+    guard StorybookCatalogCommand.usesMenuBar else { return super.keyCommands }
+    let command = UIKeyCommand(
+      input: String(StorybookCatalogCommand.key.character),
+      modifierFlags: [.command, .alternate, .shift],
+      action: #selector(returnToCatalog(_:))
     )
-    menu.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-
-    if let popover = menu.popoverPresentationController,
-      let overlayWindow = sourceView.window,
-      let presenterWindow = presenter.viewIfLoaded?.window
-    {
-      let rectInOverlayWindow = sourceView.convert(sourceView.bounds, to: nil)
-      let rectInPresenterWindow = overlayWindow.convert(rectInOverlayWindow, to: presenterWindow)
-      popover.sourceView = presenter.view
-      popover.sourceRect = presenter.view.convert(rectInPresenterWindow, from: presenterWindow)
-    }
-
-    presenter.present(menu, animated: true)
+    command.discoverabilityTitle = StorybookCatalogCommand.title
+    return (super.keyCommands ?? []) + [command]
   }
 
-  private func topmostViewController(from controller: UIViewController, in window: UIWindow)
-    -> UIViewController
-  {
-    if let presented = controller.presentedViewController,
-      presented.isBeingDismissed == false
-    {
-      return topmostViewController(from: presented, in: window)
-    }
-
-    for child in controller.children.reversed() {
-      guard child.viewIfLoaded?.window === window else { continue }
-      return topmostViewController(from: child, in: window)
-    }
-
-    return controller
+  @objc private func returnToCatalog(_ sender: UIKeyCommand) {
+    onReturnToCatalog()
   }
 }
 

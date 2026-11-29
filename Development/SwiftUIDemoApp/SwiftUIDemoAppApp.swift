@@ -86,6 +86,7 @@ struct SwiftUIDemoAppApp: App {
         .frame(minWidth: 640, minHeight: 480)
       #endif
     }
+    .commands { StorybookCatalogCommands() }
     #if os(macOS)
     .defaultSize(width: 960, height: 700)
     #endif
