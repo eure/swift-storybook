@@ -42,7 +42,10 @@ final class FullscreenControlOverlayViewController: UIViewController {
     container.controlView = control
 
     let hosting = UIHostingController(
-      rootView: FullscreenControlMenu(diameter: Self.diameter, onReturnToCatalog: onReturnToCatalog)
+      rootView: FullscreenControlMenu(
+        diameter: Self.diameter,
+        onReturnToCatalog: onReturnToCatalog
+      )
     )
     hosting.safeAreaRegions = []
     let hostedView = hosting.view!
@@ -193,18 +196,24 @@ private struct FullscreenControlMenu: View {
   let onReturnToCatalog: @MainActor () -> Void
 
   var body: some View {
-    Menu {
+    let menu = Menu {
       Button("Return to Catalog", action: onReturnToCatalog)
     } label: {
       Image(systemName: "ellipsis")
         .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(.primary)
         .frame(width: diameter, height: diameter)
         .background(.thinMaterial, in: Circle())
     }
     .accessibilityLabel("Fullscreen actions")
     .accessibilityHint("Drag to move or tap to open fullscreen actions.")
-    .accessibilityIdentifier("storybook.fullscreen.menu")
+    .accessibilityIdentifier("storybook.fullscreen.menu")    
+    .foregroundStyle(.primary)
+    
+    if #available(iOS 26, *) {
+      menu.glassEffect()
+    } else {
+      menu
+    }
   }
 }
 
