@@ -71,14 +71,13 @@ existing folder list; the choice is remembered. On macOS, the sidebar remains
 available alongside the grid, and the **Thumbnails** toolbar button returns from
 a selected preview to the grid. Search filters the thumbnail catalog too.
 
-Thumbnails capture SwiftUI and native view previews in a fixed 480 × 360-point
-viewport, then scale that image into each card. Tall content is clipped rather
-than exported at its full height. Images are generated on demand and kept in a
-bounded, in-memory cache keyed by declaration and light/dark appearance; relaunch
-the host to regenerate them. Snapshot creation executes preview code, so previews
-should use safe fixture data. Async content may show its initial loading state.
-Controller and unsupported previews show an **Open to Preview** placeholder;
-browsing thumbnails never automatically presents a controller.
+Thumbnails show the live SwiftUI and native view previews. Each preview is laid
+out in a fixed 480 × 360-point canvas and scaled into its card, so tall content
+is clipped and every card keeps the same composition. Thumbnails do not receive
+input, and their toolbars, titles, and color scheme preferences stay inside the
+card. Visible cards run preview code continuously, so previews should use safe
+fixture data. Controller and unsupported previews show an **Open to Preview**
+placeholder; browsing thumbnails never automatically presents a controller.
 
 The included [`swift-storybook-visual-check`](.agents/skills/swift-storybook-visual-check/SKILL.md) skill also turns that catalog into a repeatable visual-check workflow for coding agents.
 
