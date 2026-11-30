@@ -9,7 +9,6 @@ struct BookSidebarCatalogView: View {
   private static let userDefaults = UserDefaults(suiteName: "jp.eure.storybook2") ?? .standard
 
   @ObservedObject private var store: BookStore
-  @State private var thumbnailCache = StorybookThumbnailCache()
   @Environment(\.storybook_targetViewController) private var targetViewController
   @AppStorage("autoOpenLastPage", store: BookSidebarCatalogView.userDefaults)
   private var autoOpenLastPage = true
@@ -52,7 +51,6 @@ struct BookSidebarCatalogView: View {
         } else {
           StorybookThumbnailGallery(
             nodes: query.isEmpty ? store.book.contents : results,
-            cache: thumbnailCache,
             onSelect: reveal
           )
           .navigationTitle(store.title)

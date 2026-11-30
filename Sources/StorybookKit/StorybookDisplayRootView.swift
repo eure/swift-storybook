@@ -247,7 +247,6 @@ private struct BookCatalogView: View {
   }
 
   @ObservedObject private var store: BookStore
-  @State private var thumbnailCache = StorybookThumbnailCache()
 
   @AppStorage("showThumbnails", store: BookCatalogView.userDefaults)
   private var showThumbnails = true
@@ -289,8 +288,7 @@ private struct BookCatalogView: View {
       Group {
         if showThumbnails {
           StorybookThumbnailGallery(
-            nodes: query.isEmpty ? store.book.contents : result,
-            cache: thumbnailCache
+            nodes: query.isEmpty ? store.book.contents : result
           ) { page in
             path.append(UniqueBox(value: page))
           }
