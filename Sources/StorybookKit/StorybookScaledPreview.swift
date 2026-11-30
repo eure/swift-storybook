@@ -34,7 +34,8 @@ struct StorybookScaledPreview<Content: View>: View {
   }
 }
 
-/// Shows a page's live preview inside a catalog card without letting it receive input.
+/// Shows a page's live preview inside a catalog card without letting it receive input
+/// or contribute toolbar, title, and color scheme preferences to the catalog.
 struct StorybookThumbnailPreview: View {
 
   static let canvasSize = CGSize(width: 480, height: 360)
@@ -50,7 +51,7 @@ struct StorybookThumbnailPreview: View {
         scaled(ThumbnailNativeView(makeView: makeView))
     #elseif os(macOS)
       case .nsView(let makeView):
-        scaled(ThumbnailNativeView(makeView: makeView))
+        scaled(_ViewHost(instantiate: makeView))
     #endif
     case .presentedViewController:
       // The catalog must never present controllers over the user's UI.
@@ -62,7 +63,7 @@ struct StorybookThumbnailPreview: View {
 
   private func scaled(_ content: some View) -> some View {
     StorybookScaledPreview(canvasSize: Self.canvasSize) {
-      content.background(.background)
+      IsolatedPreviewHost(content: content.background(.background))
     }
     .allowsHitTesting(false)
   }
@@ -84,11 +85,7 @@ struct StorybookThumbnailPreview: View {
   private struct ThumbnailNativeView: UIViewRepresentable {
     let makeView: @MainActor () -> UIView
 
-    func makeUIView(context: Context) -> UIView {
-      let view = makeView()
-      view.isUserInteractionEnabled = false
-      return view
-    }
+    func makeUIView(context: Context) -> UIView { makeView() }
 
     func updateUIView(_ uiView: UIView, context: Context) {}
 
@@ -112,23 +109,74 @@ struct StorybookThumbnailPreview: View {
       view is UIScrollView || view.subviews.contains(where: containsScrollView)
     }
   }
-#elseif os(macOS)
-  private struct ThumbnailNativeView: NSViewRepresentable {
-    let makeView: @MainActor () -> NSView
+#endif
 
-    func makeNSView(context: Context) -> NonInteractiveContainer {
-      NonInteractiveContainer(contentView: makeView())
+#if canImport(UIKit)
+  /// The host is not a child view controller, so UIKit never reads its navigation items or style.
+  private struct IsolatedPreviewHost<Content: View>: UIViewRepresentable {
+    let content: Content
+
+    func makeUIView(context: Context) -> NonInteractiveContainer {
+      let host = UIHostingController(rootView: rootView(context))
+      host.safeAreaRegions = []
+      return NonInteractiveContainer(host: host)
     }
 
-    func updateNSView(_ nsView: NonInteractiveContainer, context: Context) {}
+    func updateUIView(_ uiView: NonInteractiveContainer, context: Context) {
+      uiView.host.rootView = rootView(context)
+    }
+
+    private func rootView(_ context: Context) -> AnyView {
+      AnyView(content.environment(\.colorScheme, context.environment.colorScheme))
+    }
+  }
+
+  private final class NonInteractiveContainer: UIView {
+    let host: UIHostingController<AnyView>
+
+    init(host: UIHostingController<AnyView>) {
+      self.host = host
+      super.init(frame: .zero)
+      isUserInteractionEnabled = false
+      host.view.backgroundColor = .clear
+      host.view.frame = bounds
+      host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      addSubview(host.view)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+  }
+#elseif os(macOS)
+  private struct IsolatedPreviewHost<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    func makeNSView(context: Context) -> NonInteractiveContainer {
+      let host = NSHostingView(rootView: rootView(context))
+      host.sceneBridgingOptions = []
+      host.safeAreaRegions = []
+      host.sizingOptions = []
+      return NonInteractiveContainer(host: host)
+    }
+
+    func updateNSView(_ nsView: NonInteractiveContainer, context: Context) {
+      nsView.host.rootView = rootView(context)
+    }
+
+    private func rootView(_ context: Context) -> AnyView {
+      AnyView(content.environment(\.colorScheme, context.environment.colorScheme))
+    }
   }
 
   private final class NonInteractiveContainer: NSView {
-    init(contentView: NSView) {
+    let host: NSHostingView<AnyView>
+
+    init(host: NSHostingView<AnyView>) {
+      self.host = host
       super.init(frame: .zero)
-      contentView.frame = bounds
-      contentView.autoresizingMask = [.width, .height]
-      addSubview(contentView)
+      host.frame = bounds
+      host.autoresizingMask = [.width, .height]
+      addSubview(host)
     }
 
     @available(*, unavailable)
