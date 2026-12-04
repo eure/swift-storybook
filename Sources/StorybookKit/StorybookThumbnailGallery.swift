@@ -9,6 +9,7 @@ struct StorybookThumbnailGallery: View {
   }
 
   let nodes: [Book.Node]
+  let cache: StorybookThumbnailCache
   let onSelect: (BookPage) -> Void
 
   #if os(iOS)
@@ -30,7 +31,7 @@ struct StorybookThumbnailGallery: View {
             Button {
               onSelect(entry.page)
             } label: {
-              StorybookThumbnailCard(entry: entry)
+              StorybookThumbnailCard(entry: entry, cache: cache)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(entry.page.title)
@@ -75,8 +76,11 @@ struct StorybookThumbnailGallery: View {
 private struct StorybookThumbnailCard: View {
 
   let entry: StorybookThumbnailGallery.Entry
+  let cache: StorybookThumbnailCache
 
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @State private var thumbnail: StorybookThumbnail?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -86,16 +90,41 @@ private struct StorybookThumbnailCard: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)
     .help(help)
+    .task(id: colorScheme) {
+      thumbnail = nil
+      await Task.yield()
+      guard Task.isCancelled == false else { return }
+      thumbnail = cache.thumbnail(for: entry.page, colorScheme: colorScheme)
+    }
+    .onDisappear { thumbnail = nil }
   }
 
   private var thumbnailContent: some View {
-    StorybookThumbnailPreview(page: entry.page)
-      .background(.background)
-      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator)
+    ZStack {
+      Rectangle().fill(.background)
+      switch thumbnail {
+      case .image(let image):
+        #if canImport(UIKit)
+          Image(uiImage: image).resizable().scaledToFit()
+        #elseif os(macOS)
+          Image(nsImage: image).resizable().scaledToFit()
+        #endif
+      case .unavailable:
+        VStack(spacing: 8) {
+          Image(systemName: "photo")
+          Text("Open to Preview").font(.caption)
+        }
+        .foregroundStyle(.secondary)
+      case nil:
+        ProgressView().controlSize(.small)
       }
-      .accessibilityHidden(true)
+    }
+    .aspectRatio(4.0 / 3.0, contentMode: .fit)
+    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator)
+    }
+    .accessibilityHidden(true)
   }
 
   private var labels: some View {
@@ -114,6 +143,10 @@ private struct StorybookThumbnailCard: View {
   }
 
   private var help: String {
-    "\(entry.page.descriptor.fileID):\(entry.page.descriptor.line)"
+    let source = "\(entry.page.descriptor.fileID):\(entry.page.descriptor.line)"
+    if case .unavailable(let reason) = thumbnail {
+      return "\(source)\n\(reason)"
+    }
+    return source
   }
 }
