@@ -4,7 +4,7 @@ on: [push]
 
 jobs:
   build-storybook-kit:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
@@ -14,7 +14,7 @@ jobs:
         run: set -o pipefail && xcodebuild -scheme Storybook -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' | xcbeautify
 
   build-macos:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: maxim-lobanov/setup-xcode@v1.7.0
         with:
