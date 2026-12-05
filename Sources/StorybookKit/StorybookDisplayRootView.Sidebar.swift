@@ -11,6 +11,7 @@ struct BookSidebarCatalogView: View {
   @ObservedObject private var store: BookStore
   @State private var thumbnailCache = StorybookThumbnailCache()
   @Environment(\.storybook_targetViewController) private var targetViewController
+  @Environment(\.storybookReturnAction) private var returnAction
   @AppStorage("autoOpenLastPage", store: BookSidebarCatalogView.userDefaults)
   private var autoOpenLastPage = true
 
@@ -67,6 +68,16 @@ struct BookSidebarCatalogView: View {
     .preferredColorScheme(appearanceContext.overrideColorScheme)
     .environment(\.bookContext, store)
     .environment(\.appearanceContext, appearanceContext)
+    .onChange(of: selection != nil, initial: true) { _, hasSelection in
+      if hasSelection {
+        returnAction.wrappedValue = { [selection = $selection, columns = $columnVisibility] in
+          selection.wrappedValue = nil
+          columns.wrappedValue = .all
+        }
+      } else {
+        returnAction.wrappedValue = nil
+      }
+    }
     .onChange(of: appearanceContext.overrideColorScheme, initial: true) { _, value in
       // Native fixtures must receive the same override as SwiftUI content.
       let appearance = value.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
