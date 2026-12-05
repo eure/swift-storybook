@@ -290,7 +290,7 @@ private struct BookCatalogView: View {
   @State private var currentTask: Task<Void, Error>?
   @State private var showSettings: Bool = false
   @State private var fullScreenPage: BookPage?
-  @State private var path: NavigationPath
+  @State private var selectedPage: UniqueBox<BookPage>?
 
   @Environment(\.storybook_targetViewController) private var targetViewController
   @Environment(\.storybookReturnAction) private var returnAction
@@ -315,23 +315,19 @@ private struct BookCatalogView: View {
     self.shouldAutoOpenLastPage = shouldAutoOpenLastPage
     self._fullScreenPage = .init(initialValue: initialFullScreenPage)
 
-    var initialPath = NavigationPath()
-    if let initialPage {
-      initialPath.append(UniqueBox(value: initialPage))
-    }
-    self._path = .init(initialValue: initialPath)
+    self._selectedPage = .init(initialValue: initialPage.map { UniqueBox(value: $0) })
 
   }
 
   var body: some View {
-    NavigationStack(path: $path) {
+    NavigationStack {
       Group {
         if showThumbnails {
           StorybookThumbnailGallery(
             nodes: query.isEmpty ? store.book.contents : result,
             cache: thumbnailCache
           ) { page in
-            path.append(UniqueBox(value: page))
+            selectedPage = UniqueBox(value: page)
           }
         } else {
           catalogList
@@ -364,7 +360,7 @@ private struct BookCatalogView: View {
             .accessibilityIdentifier("storybook.appearance.toggle")
         }
       }
-      .navigationDestination(for: UniqueBox<BookPage>.self) { page in
+      .navigationDestination(item: $selectedPage) { page in
         BookPageDestination(page: page.value)
           .environment(\.bookContext, store)
       }
@@ -416,11 +412,11 @@ private struct BookCatalogView: View {
 
       // Deferring avoids an iOS 26 navigation hang when returning to the root.
       Task {
-        guard path.isEmpty else {
+        guard selectedPage == nil else {
           return
         }
         if let page = store.historyPages.first {
-          path.append(UniqueBox(value: page))
+          selectedPage = UniqueBox(value: page)
         }
       }
     }
