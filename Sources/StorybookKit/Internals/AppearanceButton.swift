@@ -57,17 +57,3 @@ struct AppearanceButton: View {
   }
 
 }
-
-#Preview {
-  @Previewable @State var context = AppearanceContext()
-
-  NavigationStack {
-    Text("Appearance")
-      .toolbar {
-        ToolbarItem {
-          AppearanceButton(context: context)
-        }
-      }
-  }
-  .preferredColorScheme(context.overrideColorScheme)
-}

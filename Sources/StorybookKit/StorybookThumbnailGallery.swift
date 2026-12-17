@@ -83,9 +83,9 @@ private struct StorybookThumbnailCard: View {
   @State private var thumbnail: StorybookThumbnail?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      labels
+    VStack(alignment: .leading, spacing: 8) {
       thumbnailContent
+      labels
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .contentShape(.rect)

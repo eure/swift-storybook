@@ -21,8 +21,14 @@
 
 import SwiftUI
 
-#Preview("Circle") {
-  Circle()
-    .fill(.purple)
-    .frame(width: 100, height: 100)
+// Lives in the linked dynamic framework to show that Storybook finds previews outside the
+// app target. The module can't see the app's design system, so it uses plain
+// system styles.
+#Preview("Module - Dynamic Framework") {
+  Label("Found in DynamicFrameworkComponents", systemImage: "shippingbox")
+    .font(.subheadline.weight(.medium))
+    .padding(.horizontal, 16)
+    .frame(height: 36)
+    .background(Color.primary.opacity(0.06), in: Capsule())
+    .padding(24)
 }

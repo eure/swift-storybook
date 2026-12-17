@@ -618,26 +618,4 @@ private final class _FullScreenPageViewController<Content: View>: _ViewControlle
   }
 }
 
-@available(iOS 26, *)
-#Preview {
-
-  @Previewable @State var flag = false
-
-  NavigationStack {
-
-    Color.purple
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          Toggle(isOn: $flag) {
-            Label("Hoge", systemImage: "sun.max")
-          }
-        }
-
-      }
-
-  }
-  //  .preferredColorScheme(.dark)
-
-}
-
 #endif
