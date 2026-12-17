@@ -53,29 +53,52 @@ public struct StorybookCanvas: View {
 
   public var body: some View {
     #if os(macOS)
-      editor.frame(minWidth: 740, minHeight: 500)
+      editor.frame(minWidth: 740, minHeight: 560)
     #else
       NavigationStack { editor.navigationTitle("Canvas").navigationBarTitleDisplayMode(.inline) }
     #endif
   }
 
+  private var addButton: some View {
+    Button {
+      choosing = true
+    } label: {
+      Label("Add Component", systemImage: "plus")
+        .frame(maxWidth: layers.isEmpty ? .infinity : nil)
+    }
+    .keyboardShortcut("i", modifiers: .command)
+    .help("Add Component")
+  }
+
+  private var exportButton: some View {
+    Button {
+      do {
+        document = try StorybookPNG(rendering: artwork(editing: false), scale: format.scale)
+        saving = true
+      } catch { failed = true }
+    } label: {
+      Label("Export PNG", systemImage: "square.and.arrow.down")
+        #if os(macOS)
+          .frame(maxWidth: .infinity)
+        #endif
+    }
+    .keyboardShortcut("e", modifiers: .command)
+    .disabled(layers.isEmpty)
+  }
+
   private var editor: some View {
     layout
-      .toolbar {
-        Button {
-          choosing = true
-        } label: {
-          Label("Add Component", systemImage: "plus")
-        }.keyboardShortcut("i", modifiers: .command)
-        Button {
-          do {
-            document = try StorybookPNG(rendering: artwork(editing: false), scale: format.scale)
-            saving = true
-          } catch { failed = true }
-        } label: {
-          Label("Export PNG", systemImage: "square.and.arrow.down")
-        }.keyboardShortcut("e", modifiers: .command).disabled(layers.isEmpty)
-      }
+      #if !os(macOS)
+        .toolbar {
+          Button {
+            choosing = true
+          } label: {
+            Label("Add Component", systemImage: "plus")
+          }
+          .keyboardShortcut("i", modifiers: .command)
+          exportButton
+        }
+      #endif
       .sheet(isPresented: $choosing) {
         CanvasComponentPicker { component in
           var layer = CanvasLayer(component: component)
@@ -97,14 +120,10 @@ public struct StorybookCanvas: View {
   @ViewBuilder private var layout: some View {
     #if os(macOS)
       HStack(spacing: 0) {
-        stage.padding(32).background(.background.secondary)
+        stage.padding(32)
+          .background(Color(nsColor: .underPageBackgroundColor))
         Divider()
-        VStack(alignment: .leading, spacing: 20) {
-          Text("Canvas").font(.headline)
-          controls
-          Spacer()
-          Text(format.dimensions + " px").foregroundStyle(.secondary)
-        }.padding(20).frame(width: 280)
+        inspector
       }
     #else
       VStack(spacing: 12) {
@@ -114,18 +133,126 @@ public struct StorybookCanvas: View {
     #endif
   }
 
+  #if os(macOS)
+    private var inspector: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 16) {
+          HStack(spacing: 8) {
+            Text("Format").font(.headline)
+            Spacer(minLength: 0)
+            Picker("Format", selection: $formatIndex) {
+              ForEach(formats.indices, id: \.self) { index in
+                Label(
+                  formats[index].name,
+                  systemImage: formats[index].width < formats[index].height
+                    ? "rectangle.portrait" : "rectangle")
+              }
+            }
+            .labelsHidden().controlSize(.large)
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            Text("Background").font(.headline)
+            let swatchWidth: CGFloat = backgrounds.count == 2 ? 114 : 72
+            ScrollView(.horizontal) {
+              HStack(spacing: 12) {
+                ForEach(backgrounds.indices, id: \.self) { index in
+                  let choice = backgrounds[index]
+                  let selected = index == backgroundIndex
+                  Button {
+                    backgroundIndex = index
+                  } label: {
+                    VStack(spacing: 6) {
+                      let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+                      choice.content
+                        .allowsHitTesting(false)
+                        .frame(width: swatchWidth, height: 40)
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(.primary.opacity(0.14)))
+                        .overlay {
+                          if selected {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                              .strokeBorder(Color.accentColor, lineWidth: 2).padding(-3)
+                          }
+                        }
+                      Text(choice.name).font(.caption).lineLimit(1)
+                    }
+                    .frame(width: swatchWidth)
+                    .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                  .help(choice.name)
+                  .accessibilityLabel(choice.name)
+                  .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+              }
+              .padding(4)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -4)
+          }
+        }
+        .padding(20)
+        Divider()
+        HStack {
+          Text("Layers").font(.headline)
+          Spacer()
+          if !layers.isEmpty {
+            addButton.labelStyle(.iconOnly).buttonStyle(.borderless)
+          }
+        }.padding(.horizontal, 20).frame(height: 44)
+        if layers.isEmpty {
+          addButton.frame(maxWidth: .infinity)
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .padding(.horizontal, 20)
+          Spacer()
+        } else {
+          List(selection: $selection) {
+            ForEach(layers.reversed()) { layer in
+              Label(layer.component.name, systemImage: "square.on.square")
+                .lineLimit(1).tag(layer.id)
+            }
+          }
+          .listStyle(.sidebar).scrollContentBackground(.hidden)
+          if active != nil {
+            Divider()
+            VStack(spacing: 12) {
+              HStack {
+                Text("Scale").font(.headline)
+                Spacer()
+                layerActions.labelStyle(.iconOnly).buttonStyle(.borderless)
+              }
+              scaleControl
+            }.padding(20)
+          }
+        }
+        Divider()
+        VStack(spacing: 10) {
+          Text(format.dimensions + " px").monospacedDigit().foregroundStyle(.secondary)
+          exportButton.controlSize(.large).buttonStyle(.borderedProminent)
+        }.padding(20)
+      }
+      .frame(width: 280)
+      .background(.regularMaterial)
+    }
+  #endif
+
   private var stage: some View {
     GeometryReader { proxy in
       let fit = min(proxy.size.width / format.width, proxy.size.height / format.height)
       artwork(editing: true)
+        #if os(macOS)
+          .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        #endif
         .scaleEffect(fit)
         .frame(width: proxy.size.width, height: proxy.size.height)
-        .overlay {
-          if layers.isEmpty {
-            Button("Add Component", systemImage: "plus") { choosing = true }
+        #if !os(macOS)
+          .overlay {
+            if layers.isEmpty {
+              Button("Add Component", systemImage: "plus") { choosing = true }
               .buttonStyle(.borderedProminent).controlSize(.large)
+            }
           }
-        }
+        #endif
     }
   }
 
@@ -172,49 +299,62 @@ public struct StorybookCanvas: View {
     .coordinateSpace(name: "Artboard")
     .clipped()
     .contentShape(Rectangle())
-
+    .environment(\.colorScheme, .light)
   }
 
-  @ViewBuilder private var controls: some View {
-    if formats.count > 1 {
-      Picker("Format", selection: $formatIndex) {
-        ForEach(formats.indices, id: \.self) { Text(formats[$0].name) }
-      }.pickerStyle(.segmented).labelsHidden()
-    }
-    if backgrounds.count > 1 {
-      Picker("Background", selection: $backgroundIndex) {
-        ForEach(backgrounds.indices, id: \.self) { Text(backgrounds[$0].name) }
-      }.pickerStyle(.segmented).labelsHidden()
-    }
-    Divider()
-    HStack {
-      Menu {
-        ForEach(Array(layers.enumerated().reversed()), id: \.element.id) { i, layer in
-          Button("\(i + 1) · \(layer.component.name)") { selection = layer.id }
-        }
-      } label: {
-        Text(active.map { layers[$0].component.name } ?? "Layers").lineLimit(1)
-      }.disabled(layers.isEmpty)
-      Spacer()
-      Button {
-        if let i = active {
-          let layer = layers.remove(at: i)
-          layers.append(layer)
-        }
-      } label: {
-        Label("Bring to Front", systemImage: "square.3.layers.3d.top.filled")
+  #if !os(macOS)
+    @ViewBuilder private var controls: some View {
+      if formats.count > 1 {
+        Picker("Format", selection: $formatIndex) {
+          ForEach(formats.indices, id: \.self) { Text(formats[$0].name) }
+        }.pickerStyle(.segmented).labelsHidden()
       }
-      .disabled(active == nil || active == layers.count - 1)
-      Button(role: .destructive) {
-        if let i = active {
-          layers.remove(at: i)
-          selection = layers.last?.id
-        }
-      } label: {
-        Label("Remove", systemImage: "trash")
+      if backgrounds.count > 1 {
+        Picker("Background", selection: $backgroundIndex) {
+          ForEach(backgrounds.indices, id: \.self) { Text(backgrounds[$0].name) }
+        }.pickerStyle(.segmented).labelsHidden()
       }
-      .disabled(active == nil)
-    }.labelStyle(.iconOnly)
+      Divider()
+      HStack {
+        Menu {
+          ForEach(Array(layers.enumerated().reversed()), id: \.element.id) { i, layer in
+            Button("\(i + 1) · \(layer.component.name)") { selection = layer.id }
+          }
+        } label: {
+          Text(active.map { layers[$0].component.name } ?? "Layers").lineLimit(1)
+        }.disabled(layers.isEmpty)
+        Spacer()
+        layerActions
+      }.labelStyle(.iconOnly)
+      scaleControl
+    }
+
+  #endif
+
+  @ViewBuilder private var layerActions: some View {
+    Button {
+      if let i = active {
+        let layer = layers.remove(at: i)
+        layers.append(layer)
+      }
+    } label: {
+      Label("Bring to Front", systemImage: "square.3.layers.3d.top.filled")
+    }
+    .help("Bring to Front")
+    .disabled(active == nil || active == layers.count - 1)
+    Button(role: .destructive) {
+      if let i = active {
+        layers.remove(at: i)
+        selection = layers.last?.id
+      }
+    } label: {
+      Label("Remove", systemImage: "trash")
+    }
+    .help("Remove Layer")
+    .disabled(active == nil)
+  }
+
+  private var scaleControl: some View {
     HStack {
       Slider(
         value: Binding(
@@ -222,7 +362,7 @@ public struct StorybookCanvas: View {
           set: { value in if let i = active { layers[i].scale = value } }),
         in: 0.25...5
       ) { Text("Scale") }.labelsHidden()
-      Text(String(format: "%.2f×", active.map { layers[$0].scale } ?? 1)).monospacedDigit()
+      Text(active.map { String(format: "%.2f×", layers[$0].scale) } ?? "—").monospacedDigit()
     }.disabled(active == nil)
   }
 }
