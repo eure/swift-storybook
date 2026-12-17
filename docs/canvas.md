@@ -16,7 +16,9 @@ struct Composer: View {
 
 Use **Add Component** to find a preview, then drag it to position it. Add the same
 preview multiple times, change the selected layer's scale, or use the layer menu
-to select an obscured layer. Export PNG omits selection outlines. Layers live
+to select an obscured layer. While dragging, centers snap to centers and edges
+snap to edges of the artboard or other layers within 5 points on screen. Pink
+guides show the alignment. Export PNG omits guides and selection outlines. Layers live
 only for the lifetime of the canvas. Use the catalog for interactive previews.
 
 Supply formats in points and a pixel scale, and use a SwiftUI view for each background.
