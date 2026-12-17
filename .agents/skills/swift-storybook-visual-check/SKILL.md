@@ -101,12 +101,15 @@ into the same fullscreen preview, recheck keyboard capture, and retry. Report
 the menu and shortcut results separately; a working menu is not evidence that
 the keyboard event reached the app.
 
-For safe-area checks, launch `Fullscreen Safe Area Plain`
-(`SwiftUIDemoApp/Component.swift:203`) and verify its indigo background reaches
-the display edges while both labels remain inside the safe area. Then launch
-`Fullscreen Safe Area Navigation Stack` (`SwiftUIDemoApp/Component.swift:207`),
-check the teal root, push detail, and verify the pink detail background,
-safe-area labels, back navigation, and toolbars.
+For safe-area checks, launch `Screen - Watering`
+(`SwiftUIDemoApp/TrellisFlows.swift:279`) with `--storybook-fullscreen` and
+verify its tinted background reaches the display edges while
+`storybook.safeArea.top` and `storybook.safeArea.bottom` remain inside the safe
+area. For navigation, open `Screen - Plant List`
+(`SwiftUIDemoApp/TrellisFlows.swift:271`) without `--storybook-fullscreen`,
+push a plant, and verify the tinted detail header under the navigation bar,
+back navigation, the Share toolbar sheet, and the removal alert. This preview
+owns a `NavigationStack`; verify it stays open after Storybook pushes it.
 
 ## Capture evidence
 

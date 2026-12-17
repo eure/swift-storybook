@@ -21,8 +21,14 @@
 
 import SwiftUI
 
-#Preview("Circle") {
-  Circle()
-    .fill(.purple)
-    .frame(width: 100, height: 100)
+// Lives in the linked static library to show that Storybook finds previews outside the
+// app target. The module can't see the app's design system, so it uses plain
+// system styles.
+#Preview("Module - Static Library") {
+  Label("Found in StaticLibraryComponents", systemImage: "shippingbox")
+    .font(.subheadline.weight(.medium))
+    .padding(.horizontal, 16)
+    .frame(height: 36)
+    .background(Color.primary.opacity(0.06), in: Capsule())
+    .padding(24)
 }
