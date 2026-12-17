@@ -596,7 +596,7 @@ struct PreviewRegistryWrapper: Comparable {
     }
     
     @available(iOS, introduced: 17.0, obsoleted: 18.0)
-    @available(macCatalyst, unavailable)
+    @available(macCatalyst, introduced: 17.0, obsoleted: 18.0)
     @available(macOS, introduced: 14.0, obsoleted: 15.0)
     init(nonSendable closure: Any) where T: AnyObject {
       self.closure = {
