@@ -5,6 +5,7 @@ import SwiftUI
   let component: CanvasComponent
   var center = CGPoint(x: 0.5, y: 0.5)
   var scale: CGFloat = 1
+  var contentSize: CGSize = .zero
 
   mutating func move(from start: CGPoint, by delta: CGSize, in size: CGSize) {
     center.x = min(1, max(0, start.x + delta.width / size.width))
@@ -47,7 +48,13 @@ public struct StorybookCanvas: View {
   @State private var document: StorybookPNG?
   @State private var saving = false
   @State private var failed = false
-  @GestureState private var origin: CGPoint?
+
+  private struct Placement {
+    let id: UUID
+    let center: CGPoint
+    let guides: CanvasGuides
+  }
+  @GestureState private var dragPreview: Placement?
 
   private var active: Int? { layers.firstIndex { $0.id == selection } }
 
@@ -239,7 +246,15 @@ public struct StorybookCanvas: View {
   private var stage: some View {
     GeometryReader { proxy in
       let fit = min(proxy.size.width / format.width, proxy.size.height / format.height)
-      artwork(editing: true)
+      artwork(editing: true, fit: fit)
+        .sensoryFeedback(trigger: dragPreview?.guides ?? CanvasGuides()) { old, new in
+          guard new.hasNewAlignment(since: old) else { return nil }
+          #if os(macOS)
+            return .alignment
+          #else
+            return .selection
+          #endif
+        }
         #if os(macOS)
           .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
         #endif
@@ -256,14 +271,29 @@ public struct StorybookCanvas: View {
     }
   }
 
-  private func artwork(editing: Bool) -> some View {
+  private func placement(of layer: CanvasLayer, by delta: CGSize, fit: CGFloat) -> Placement {
+    var moving = layer
+    let size = CGSize(width: format.width, height: format.height)
+    moving.move(from: layer.center, by: delta, in: size)
+    let guides = delta == .zero ? CanvasGuides() : moving.snap(in: size, to: layers, fit: fit)
+    return Placement(id: layer.id, center: moving.center, guides: guides)
+  }
+
+  private func artwork(editing: Bool, fit: CGFloat = 1) -> some View {
     ZStack(alignment: .topLeading) {
       background.content
         .frame(width: format.width, height: format.height)
         .contentShape(Rectangle())
         .onTapGesture { selection = nil }
       ForEach(layers) { layer in
+        let preview = editing && dragPreview?.id == layer.id ? dragPreview : nil
+        let center = preview?.center ?? layer.center
         layer.component.content
+          .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            if editing, let index = layers.firstIndex(where: { $0.id == layer.id }) {
+              layers[index].contentSize = size
+            }
+          }
           .overlay {
             if editing && selection == layer.id {
               Rectangle().stroke(
@@ -280,19 +310,33 @@ public struct StorybookCanvas: View {
           .accessibilityAction { selection = layer.id }
           .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named("Artboard"))
-              .updating($origin) { _, start, _ in
-                if start == nil { start = layer.center }
+              .updating($dragPreview) { drag, state, _ in
+                state = placement(of: layer, by: drag.translation, fit: fit)
               }
-              .onChanged { drag in
+              .onChanged { _ in selection = layer.id }
+              .onEnded { drag in
                 guard let index = layers.firstIndex(where: { $0.id == layer.id }) else { return }
-                selection = layer.id
-                layers[index].move(
-                  from: origin ?? layer.center, by: drag.translation,
-                  in: CGSize(width: format.width, height: format.height))
+                layers[index].center = placement(of: layer, by: drag.translation, fit: fit).center
               }
           )
           .scaleEffect(layer.scale)
-          .position(x: layer.center.x * format.width, y: layer.center.y * format.height)
+          .position(x: center.x * format.width, y: center.y * format.height)
+      }
+    }
+    .overlay {
+      if editing, let guides = dragPreview?.guides, fit > 0 {
+        Path { path in
+          if let x = guides.x {
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: format.height))
+          }
+          if let y = guides.y {
+            path.move(to: CGPoint(x: 0, y: y))
+            path.addLine(to: CGPoint(x: format.width, y: y))
+          }
+        }
+        .stroke(.pink, lineWidth: 1 / fit)
+        .allowsHitTesting(false)
       }
     }
     .frame(width: format.width, height: format.height)

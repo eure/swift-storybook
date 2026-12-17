@@ -34,6 +34,57 @@ struct StorybookCanvasTests {
     #expect(first.center == CGPoint(x: 0.5, y: 0.5))
   }
 
+  private func layer(x: CGFloat, y: CGFloat, scale: CGFloat = 1) throws -> CanvasLayer {
+    let page = BookPage("Demo/Badge.swift", 1, title: "Badge") { Text("Badge") }
+    let component = try #require(CanvasComponent.discover(in: [.page(page)]).first)
+    return CanvasLayer(
+      component: component, center: CGPoint(x: x / 200, y: y / 200),
+      scale: scale, contentSize: CGSize(width: 20, height: 20))
+  }
+
+  private let board = CGSize(width: 200, height: 200)
+
+  @Test("Snap each axis independently to the artboard center and scaled edge")
+  func artboardSnap() throws {
+    var moving = try layer(x: 104, y: 177, scale: 2)
+    let guides = moving.snap(in: board, to: [], fit: 1)
+    #expect(guides == CanvasGuides(x: 100, y: 200))
+    #expect(moving.center == CGPoint(x: 0.5, y: 0.9))
+  }
+
+  @Test("Align adjacent scaled edges and centers, ignoring the moving layer")
+  func layerSnap() throws {
+    let target = try layer(x: 50, y: 60, scale: 2)
+    var moving = try layer(x: 83, y: 58)
+    let guides = moving.snap(in: board, to: [moving, target], fit: 1)
+    #expect(guides == CanvasGuides(x: 70, y: 60))
+    #expect(moving.center == CGPoint(x: 0.4, y: 0.3))
+  }
+
+  @Test("Use the closest alignment within five screen points")
+  func snapDistance() throws {
+    let target = try layer(x: 106, y: 150)
+    var moving = try layer(x: 104, y: 103)
+    let guides = moving.snap(in: board, to: [target], fit: 2)
+    #expect(guides == CanvasGuides(x: 106))
+    #expect(moving.center == CGPoint(x: 0.53, y: 0.515))
+    #expect(moving.snap(in: board, to: [], fit: 0.5) == CanvasGuides(x: 100, y: 100))
+  }
+
+  @Test("Only newly acquired or changed guides trigger snap feedback")
+  func snapFeedback() {
+    let none = CanvasGuides()
+    let vertical = CanvasGuides(x: 50)
+    let both = CanvasGuides(x: 50, y: 100)
+    #expect(vertical.hasNewAlignment(since: none))
+    #expect(both.hasNewAlignment(since: none))
+    #expect(both.hasNewAlignment(since: vertical))
+    #expect(CanvasGuides(x: 60).hasNewAlignment(since: vertical))
+    #expect(!both.hasNewAlignment(since: both))
+    #expect(!vertical.hasNewAlignment(since: both))
+    #expect(!none.hasNewAlignment(since: both))
+  }
+
   @Test("PNG export scales the SwiftUI surface")
   func export() throws {
     let format = StorybookCanvas.Format("Test", width: 40, height: 30, scale: 3)
